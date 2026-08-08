@@ -1,0 +1,94 @@
+<div class="min-h-screen bg-surface-950">
+  <header class="border-b border-surface-800 bg-surface-900">
+    <div class="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+      <div class="flex items-center gap-2.5">
+        <div class="flex h-8 w-8 items-center justify-center rounded-md bg-primary-500/10 text-primary-400">
+          <i class="pi pi-shield text-sm"></i>
+        </div>
+        <span class="text-sm font-semibold text-surface-0">Developer Dashboard</span>
+      </div>
+
+      @if (currentUser$ | async; as user) {
+        <div class="flex items-center gap-3">
+          <img [src]="user.githubAvatarUrl" alt="" class="h-7 w-7 rounded-full border border-surface-700" />
+          <span class="text-sm text-surface-300">{{ user.name }}</span>
+          <p-button icon="pi pi-sign-out" [text]="true" severity="secondary" (onClick)="logout()" />
+        </div>
+      }
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-6xl px-6 py-10">
+    <div class="mb-6 flex items-center justify-between">
+      <div>
+        <h1 class="text-xl font-semibold text-surface-0">Applications</h1>
+        <p class="mt-1 text-sm text-surface-400">
+          OAuth 2.0 clients registered against the authorization server.
+        </p>
+      </div>
+      <p-button label="Create Application" icon="pi pi-plus" (onClick)="createApplication()" />
+    </div>
+
+    @if (applications$ | async; as applications) {
+      @if (applications.length === 0) {
+        <div
+          class="flex flex-col items-center justify-center rounded-lg border border-dashed border-surface-700 bg-surface-900 px-6 py-20 text-center"
+        >
+          <div class="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-surface-800 text-surface-400">
+            <i class="pi pi-box text-xl"></i>
+          </div>
+          <h2 class="text-sm font-medium text-surface-0">No applications yet</h2>
+          <p class="mt-1 max-w-sm text-sm text-surface-400">
+            Register your first OAuth 2.0 client to get a client_id and, if applicable, a
+            client_secret.
+          </p>
+          <p-button label="Create Application" icon="pi pi-plus" styleClass="mt-6" (onClick)="createApplication()" />
+        </div>
+      } @else {
+        <div class="overflow-hidden rounded-lg border border-surface-800">
+          <p-table [value]="applications" styleClass="p-datatable-sm">
+            <ng-template pTemplate="header">
+              <tr>
+                <th>Name</th>
+                <th>Type</th>
+                <th>Client ID</th>
+                <th>Created</th>
+              </tr>
+            </ng-template>
+            <ng-template pTemplate="body" let-app>
+              <tr>
+                <td>
+                  <div class="font-medium text-surface-0">{{ app.name }}</div>
+                  <a
+                    [href]="app.homeUrl"
+                    target="_blank"
+                    rel="noopener"
+                    class="text-xs text-surface-400 hover:text-primary-400"
+                    >{{ app.homeUrl }}</a
+                  >
+                </td>
+                <td>
+                  <p-tag
+                    [value]="getApplicationTypeMeta(app.type).label"
+                    [severity]="app.classification === ClientClassification.Confidential ? 'success' : 'info'"
+                  />
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    class="flex items-center gap-1.5 font-mono text-xs text-surface-300 hover:text-primary-400"
+                    (click)="copyClientId(app.clientId)"
+                  >
+                    {{ app.clientId }}
+                    <i class="pi pi-copy text-[11px]"></i>
+                  </button>
+                </td>
+                <td class="text-sm text-surface-400">{{ app.createdAt | date: 'mediumDate' }}</td>
+              </tr>
+            </ng-template>
+          </p-table>
+        </div>
+      }
+    }
+  </main>
+</div>

@@ -1,0 +1,60 @@
+<div class="flex min-h-screen items-center justify-center bg-surface-950 px-4">
+  <div class="w-full max-w-sm rounded-lg border border-surface-800 bg-surface-900 p-8 shadow-xl">
+    <div class="mb-6 flex items-center gap-3">
+      @if (profile()) {
+        <img
+          [src]="profile()!.avatarUrl"
+          alt="{{ profile()!.login }} avatar"
+          class="h-10 w-10 rounded-full border border-surface-700"
+        />
+      }
+      <div>
+        <h1 class="text-base font-semibold text-surface-0">Finish setting up your account</h1>
+        <p class="text-xs text-surface-400">
+          @if (profile()) {
+            Signed in with GitHub as <span class="font-medium text-surface-300">&#64;{{ profile()!.login }}</span>
+          }
+        </p>
+      </div>
+    </div>
+
+    <form [formGroup]="form" (ngSubmit)="submit()" class="flex flex-col gap-4">
+      <div class="flex flex-col gap-1.5">
+        <label for="email" class="text-xs font-medium text-surface-300">Email *</label>
+        <input
+          id="email"
+          type="email"
+          pInputText
+          formControlName="email"
+          class="w-full"
+          placeholder="you@example.com"
+        />
+        @if (form.controls.email.invalid && form.controls.email.touched) {
+          <span class="text-xs text-red-400">A valid email is required.</span>
+        }
+      </div>
+
+      <div class="flex flex-col gap-1.5">
+        <label for="name" class="text-xs font-medium text-surface-300">Name *</label>
+        <input id="name" type="text" pInputText formControlName="name" class="w-full" placeholder="Jane Doe" />
+        @if (form.controls.name.invalid && form.controls.name.touched) {
+          <span class="text-xs text-red-400">Name is required.</span>
+        }
+      </div>
+
+      <div class="flex flex-col gap-1.5">
+        <label for="company" class="text-xs font-medium text-surface-300">Company (optional)</label>
+        <input
+          id="company"
+          type="text"
+          pInputText
+          formControlName="company"
+          class="w-full"
+          placeholder="Acme, Inc."
+        />
+      </div>
+
+      <p-button type="submit" label="Continue to dashboard" styleClass="w-full mt-2" />
+    </form>
+  </div>
+</div>

@@ -1,0 +1,183 @@
+<div class="min-h-screen bg-surface-950 px-4 py-10">
+  <div class="mx-auto max-w-3xl">
+    <div class="mb-6 flex items-center gap-3">
+      <p-button icon="pi pi-arrow-left" [text]="true" severity="secondary" (onClick)="goToDashboard()" />
+      <div>
+        <h1 class="text-lg font-semibold text-surface-0">Create Application</h1>
+        <p class="text-sm text-surface-400">Register a new OAuth 2.0 client.</p>
+      </div>
+    </div>
+
+    <div class="rounded-lg border border-surface-800 bg-surface-900 p-6">
+      <p-stepper [value]="1" [linear]="true">
+        <p-step-list>
+          <p-step [value]="1">Type</p-step>
+          <p-step [value]="2">Details</p-step>
+          <p-step [value]="3">Credentials</p-step>
+        </p-step-list>
+
+        <p-step-panels>
+          <!-- Step 1: choose application type -->
+          <p-step-panel [value]="1">
+            <ng-template #content let-activateCallback="activateCallback">
+              <div class="grid grid-cols-1 gap-3 py-4 sm:grid-cols-2">
+                @for (typeMeta of applicationTypes; track typeMeta.type) {
+                  <button
+                    type="button"
+                    (click)="selectType(typeMeta.type)"
+                    class="flex flex-col items-start gap-2 rounded-lg border p-4 text-left transition-colors"
+                    [class.border-primary-500]="selectedType() === typeMeta.type"
+                    [class.bg-primary-500/5]="selectedType() === typeMeta.type"
+                    [class.border-surface-700]="selectedType() !== typeMeta.type"
+                    [class.hover:border-surface-600]="selectedType() !== typeMeta.type"
+                  >
+                    <div class="flex w-full items-center justify-between">
+                      <div class="flex h-9 w-9 items-center justify-center rounded-md bg-surface-800 text-surface-300">
+                        <i [class]="typeMeta.icon"></i>
+                      </div>
+                      @if (selectedType() === typeMeta.type) {
+                        <i class="pi pi-check-circle text-primary-400"></i>
+                      }
+                    </div>
+                    <span class="text-sm font-medium text-surface-0">{{ typeMeta.label }}</span>
+                    <span class="text-xs text-surface-400">{{ typeMeta.description }}</span>
+                  </button>
+                }
+              </div>
+
+              <div class="flex justify-end border-t border-surface-800 pt-4">
+                <p-button
+                  label="Next"
+                  icon="pi pi-arrow-right"
+                  iconPos="right"
+                  [disabled]="!selectedType()"
+                  (onClick)="activateCallback(2)"
+                />
+              </div>
+            </ng-template>
+          </p-step-panel>
+
+          <!-- Step 2: application details -->
+          <p-step-panel [value]="2">
+            <ng-template #content let-activateCallback="activateCallback">
+              <form [formGroup]="detailsForm" class="flex flex-col gap-4 py-4">
+                <div class="flex flex-col gap-1.5">
+                  <label for="name" class="text-xs font-medium text-surface-300">Application name *</label>
+                  <input
+                    id="name"
+                    type="text"
+                    pInputText
+                    formControlName="name"
+                    class="w-full"
+                    placeholder="My Application"
+                  />
+                  @if (detailsForm.controls.name.invalid && detailsForm.controls.name.touched) {
+                    <span class="text-xs text-red-400">Application name is required.</span>
+                  }
+                </div>
+
+                <div class="flex flex-col gap-1.5">
+                  <label for="homeUrl" class="text-xs font-medium text-surface-300">Home URL *</label>
+                  <input
+                    id="homeUrl"
+                    type="text"
+                    pInputText
+                    formControlName="homeUrl"
+                    class="w-full"
+                    placeholder="https://example.com"
+                  />
+                  @if (detailsForm.controls.homeUrl.touched && detailsForm.controls.homeUrl.errors?.['required']) {
+                    <span class="text-xs text-red-400">Home URL is required.</span>
+                  }
+                  @if (detailsForm.controls.homeUrl.touched && detailsForm.controls.homeUrl.errors?.['invalidUrl']) {
+                    <span class="text-xs text-red-400">Enter a well-formed URL, e.g. https://example.com.</span>
+                  }
+                </div>
+
+                <div class="flex flex-col gap-1.5">
+                  <label for="redirectUri" class="text-xs font-medium text-surface-300"
+                    >Redirect URI / callback URL *</label
+                  >
+                  <input
+                    id="redirectUri"
+                    type="text"
+                    pInputText
+                    formControlName="redirectUri"
+                    class="w-full"
+                    placeholder="https://example.com/callback"
+                  />
+                  @if (detailsForm.controls.redirectUri.touched && detailsForm.controls.redirectUri.errors?.['required']) {
+                    <span class="text-xs text-red-400">Redirect URI is required.</span>
+                  }
+                  @if (detailsForm.controls.redirectUri.touched && detailsForm.controls.redirectUri.errors?.['invalidUrl']) {
+                    <span class="text-xs text-red-400">Enter a well-formed URL, e.g. https://example.com/callback.</span>
+                  }
+                </div>
+              </form>
+
+              <div class="flex justify-between border-t border-surface-800 pt-4">
+                <p-button label="Back" icon="pi pi-arrow-left" severity="secondary" [text]="true" (onClick)="activateCallback(1)" />
+                <p-button label="Create Application" icon="pi pi-check" (onClick)="createApplication(activateCallback)" />
+              </div>
+            </ng-template>
+          </p-step-panel>
+
+          <!-- Step 3: credentials reveal -->
+          <p-step-panel [value]="3">
+            <ng-template #content>
+              @if (createdApplication(); as application) {
+                <div class="flex flex-col gap-4 py-4">
+                  <div class="flex items-center gap-2 rounded-md bg-primary-500/10 px-3 py-2 text-sm text-primary-300">
+                    <i class="pi pi-check-circle"></i>
+                    <span>"{{ application.name }}" was registered successfully.</span>
+                  </div>
+
+                  <div class="flex flex-col gap-1.5">
+                    <label class="text-xs font-medium text-surface-300">Client ID</label>
+                    <div class="flex items-center justify-between rounded-md border border-surface-700 bg-surface-950 px-3 py-2">
+                      <span class="font-mono text-sm text-surface-100">{{ application.clientId }}</span>
+                      <p-button
+                        icon="pi pi-copy"
+                        [text]="true"
+                        size="small"
+                        severity="secondary"
+                        (onClick)="copyToClipboard(application.clientId, 'Client ID')"
+                      />
+                    </div>
+                  </div>
+
+                  @if (issuesSecret()) {
+                    <div class="flex flex-col gap-1.5">
+                      <label class="text-xs font-medium text-surface-300">Client secret</label>
+                      <div class="flex items-center justify-between rounded-md border border-surface-700 bg-surface-950 px-3 py-2">
+                        <span class="font-mono text-sm text-surface-100">{{ application.clientSecret }}</span>
+                        <p-button
+                          icon="pi pi-copy"
+                          [text]="true"
+                          size="small"
+                          severity="secondary"
+                          (onClick)="copyToClipboard(application.clientSecret!, 'Client secret')"
+                        />
+                      </div>
+                      <div class="mt-1 flex items-start gap-2 rounded-md bg-yellow-500/10 px-3 py-2 text-xs text-yellow-300">
+                        <i class="pi pi-exclamation-triangle mt-0.5"></i>
+                        <span
+                          >Copy this secret now — for your security, it won't be shown again once you leave this
+                          screen.</span
+                        >
+                      </div>
+                    </div>
+                  }
+                </div>
+
+                <div class="flex justify-end border-t border-surface-800 pt-4">
+                  <p-button label="Done" icon="pi pi-check" (onClick)="goToDashboard()" />
+                </div>
+              }
+            </ng-template>
+          </p-step-panel>
+        </p-step-panels>
+      </p-stepper>
+    </div>
+  </div>
+</div>

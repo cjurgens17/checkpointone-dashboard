@@ -1,0 +1,27 @@
+<div class="flex min-h-screen items-center justify-center bg-surface-950 px-4">
+  <div class="w-full max-w-sm rounded-lg border border-surface-800 bg-surface-900 p-8 shadow-xl">
+    <div class="mb-8 text-center">
+      <div
+        class="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-md bg-primary-500/10 text-primary-400"
+      >
+        <i class="pi pi-shield text-xl"></i>
+      </div>
+      <h1 class="text-lg font-semibold text-surface-0">Developer Dashboard</h1>
+      <p class="mt-1 text-sm text-surface-400">
+        Register and manage OAuth 2.0 client applications.
+      </p>
+    </div>
+
+    <p-button
+      label="Continue with GitHub"
+      icon="pi pi-github"
+      styleClass="w-full"
+      [loading]="isRedirecting()"
+      (onClick)="continueWithGitHub()"
+    />
+
+    <p class="mt-6 text-center text-xs text-surface-500">
+      GitHub is the only sign-in method available at this time.
+    </p>
+  </div>
+</div>
