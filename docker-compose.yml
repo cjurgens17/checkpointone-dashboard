@@ -1,0 +1,30 @@
+# Development stack for the dashboard. Start it with:
+#
+#   docker compose up          (add --build after changing package.json)
+#
+# The dashboard must be published on host port 4200: the redirect and logout URIs registered
+# for this client on the authorization server name http://localhost:4200 explicitly, and the
+# server rejects anything that doesn't match character for character.
+#
+# The authorization server itself is not started here — run `docker compose up -d` in
+# ../checkpointone-oauth-server, which serves on http://localhost:5000. No container-to-container
+# networking is needed between the two: every OAuth call is made by the *browser* on the host,
+# so both sides only have to be reachable at localhost.
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    ports:
+      - "4200:4200"
+    volumes:
+      # Host source, live inside the container: save a file and the dev server rebuilds.
+      - .:/app
+      # An anonymous volume that keeps the image's node_modules from being shadowed by the
+      # bind mount above. Without it, the container sees the host's node_modules — or nothing
+      # at all, if the host never ran npm install.
+      - /app/node_modules
+      # Likewise for Angular's build cache, which is noisy and host-specific.
+      - /app/.angular
+    # Keeps `ng serve` attached to a TTY so its output streams into Docker Desktop's log view.
+    tty: true

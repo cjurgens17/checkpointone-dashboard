@@ -5,8 +5,13 @@ import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { AuthService } from '../../services/auth.service';
 import { NotificationService } from '../../services/notification.service';
-import { GitHubProfile } from '../../models/user.model';
+import { AuthenticatedIdentity } from '../../models/user.model';
 
+/**
+ * First-time account setup, shown after the authorization server authenticates a developer we
+ * have no local account for. Email and name are pre-filled from the id_token where the granted
+ * scopes included them; company is always asked and always optional (CLAUDE.md §2).
+ */
 @Component({
   selector: 'app-signup',
   imports: [ReactiveFormsModule, ButtonModule, InputTextModule],
@@ -18,7 +23,7 @@ export class SignUp implements OnInit {
   private readonly notifications = inject(NotificationService);
   private readonly fb = inject(FormBuilder);
 
-  readonly profile = signal<GitHubProfile | null>(null);
+  readonly identity = signal<AuthenticatedIdentity | null>(null);
 
   readonly form = this.fb.nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
@@ -27,18 +32,18 @@ export class SignUp implements OnInit {
   });
 
   ngOnInit(): void {
-    this.auth.pendingProfile$.subscribe((pendingProfile) => {
-      if (!pendingProfile) {
+    this.auth.pendingIdentity$.subscribe((pendingIdentity) => {
+      if (!pendingIdentity) {
         if (!this.auth.isAuthenticated) {
           this.router.navigateByUrl('/login');
         }
         return;
       }
 
-      this.profile.set(pendingProfile);
+      this.identity.set(pendingIdentity);
       this.form.patchValue({
-        email: pendingProfile.email ?? '',
-        name: pendingProfile.name ?? '',
+        email: pendingIdentity.email ?? '',
+        name: pendingIdentity.name ?? '',
       });
     });
   }

@@ -10,7 +10,15 @@
 
       @if (currentUser$ | async; as user) {
         <div class="flex items-center gap-3">
-          <img [src]="user.githubAvatarUrl" alt="" class="h-7 w-7 rounded-full border border-surface-700" />
+          @if (user.pictureUrl) {
+            <img [src]="user.pictureUrl" alt="" class="h-7 w-7 rounded-full border border-surface-700" />
+          } @else {
+            <div
+              class="flex h-7 w-7 items-center justify-center rounded-full border border-surface-700 bg-surface-800 text-xs font-medium text-surface-300"
+            >
+              {{ user.name.charAt(0).toUpperCase() }}
+            </div>
+          }
           <span class="text-sm text-surface-300">{{ user.name }}</span>
           <p-button icon="pi pi-sign-out" [text]="true" severity="secondary" (onClick)="logout()" />
         </div>

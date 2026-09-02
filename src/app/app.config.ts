@@ -6,12 +6,15 @@ import { MessageService } from 'primeng/api';
 import Aura from '@primeuix/themes/aura';
 
 import { routes } from './app.routes';
+import { provideOAuthConfig } from './services/oauth.config';
+import { environment } from '../environments/environment';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideRouter(routes),
     provideHttpClient(),
+    provideOAuthConfig(environment.oauth),
     providePrimeNG({
       theme: {
         preset: Aura,

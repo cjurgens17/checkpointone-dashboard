@@ -8,8 +8,14 @@ export const routes: Routes = [
     loadComponent: () => import('./components/auth/login').then((m) => m.Login),
   },
   {
-    path: 'auth/github/callback',
-    loadComponent: () => import('./components/auth/github-callback').then((m) => m.GitHubCallback),
+    // Must match the redirect URI registered for this client on the authorization server.
+    path: 'callback',
+    loadComponent: () => import('./components/auth/callback').then((m) => m.Callback),
+  },
+  {
+    // Must match the logout URI registered for this client on the authorization server.
+    path: 'logout',
+    loadComponent: () => import('./components/auth/logout').then((m) => m.Logout),
   },
   {
     path: 'signup',

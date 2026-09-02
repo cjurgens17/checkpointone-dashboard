@@ -1,0 +1,22 @@
+# Development image: runs the Angular dev server so edits on the host rebuild in the container.
+#
+# The source is bind-mounted at runtime (see docker-compose.yml), so the COPY below only seeds
+# the image — what actually gets served is whatever is on the host at that moment.
+FROM node:24-bookworm
+
+WORKDIR /app
+
+# Copied before the source so this layer is only rebuilt when dependencies actually change.
+COPY package.json package-lock.json ./
+RUN npm ci
+
+COPY . .
+
+EXPOSE 4200
+
+# --host 0.0.0.0 makes the dev server reachable from outside the container; without it, it binds
+# to localhost *inside* the container and the published port answers nothing.
+#
+# --poll is what makes host edits visible: file change events from a bind mount don't reliably
+# reach the container's inotify, so the watcher checks for changes on a timer instead.
+CMD ["npx", "ng", "serve", "--host", "0.0.0.0", "--port", "4200", "--poll", "1000"]

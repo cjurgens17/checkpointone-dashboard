@@ -1,18 +1,20 @@
 <div class="flex min-h-screen items-center justify-center bg-surface-950 px-4">
   <div class="w-full max-w-sm rounded-lg border border-surface-800 bg-surface-900 p-8 shadow-xl">
     <div class="mb-6 flex items-center gap-3">
-      @if (profile()) {
+      @if (identity()?.pictureUrl) {
         <img
-          [src]="profile()!.avatarUrl"
-          alt="{{ profile()!.login }} avatar"
+          [src]="identity()!.pictureUrl"
+          alt=""
           class="h-10 w-10 rounded-full border border-surface-700"
         />
       }
       <div>
         <h1 class="text-base font-semibold text-surface-0">Finish setting up your account</h1>
         <p class="text-xs text-surface-400">
-          @if (profile()) {
-            Signed in with GitHub as <span class="font-medium text-surface-300">&#64;{{ profile()!.login }}</span>
+          @if (identity()?.email) {
+            Signed in as <span class="font-medium text-surface-300">{{ identity()!.email }}</span>
+          } @else {
+            Authenticated with CheckPointOne
           }
         </p>
       </div>

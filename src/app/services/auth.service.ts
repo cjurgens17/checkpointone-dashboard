@@ -1,32 +1,36 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable, throwError } from 'rxjs';
-import { map, tap } from 'rxjs/operators';
-import { environment } from '../../environments/environment';
-import { GitHubProfile, SignUpDetails, User } from '../models/user.model';
+import { map } from 'rxjs/operators';
+import { OAuthClientService } from './oauth-client.service';
+import { AuthorizeOptions, IdTokenClaims } from '../models/oauth.model';
+import { AuthenticatedIdentity, SignUpDetails, User } from '../models/user.model';
 
-const SESSION_STORAGE_KEY = 'developer-dashboard.session';
-const ACCOUNTS_STORAGE_KEY = 'developer-dashboard.accounts';
-const ACCESS_TOKEN_STORAGE_KEY = 'developer-dashboard.github_access_token';
-const OAUTH_STATE_STORAGE_KEY = 'developer-dashboard.github_oauth_state';
+const SESSION_STORAGE_KEY = 'checkpointone-dashboard.session';
+const ACCOUNTS_STORAGE_KEY = 'checkpointone-dashboard.accounts';
 
-interface GitHubCallbackResponse {
-  accessToken: string;
-  profile: GitHubProfile;
-}
-
+/**
+ * Session state for the dashboard.
+ *
+ * The OAuth protocol itself lives in {@link OAuthClientService}; this service sits on top and
+ * answers the questions the app actually asks — who is signed in, do they have an account here
+ * yet, and what happens on sign-out. Components talk to this, never to the OAuth client directly.
+ *
+ * Accounts are still kept client-side (CLAUDE.md §6): the authorization server authenticates the
+ * developer, but the dashboard's own account records have no backend yet. When one exists, only
+ * the private storage methods below change.
+ */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private readonly http = inject(HttpClient);
+  private readonly oauth = inject(OAuthClientService);
 
   private readonly currentUserSubject = new BehaviorSubject<User | null>(null);
   /** The signed-in developer account, or null when logged out. */
   readonly currentUser$: Observable<User | null> = this.currentUserSubject.asObservable();
 
-  private readonly pendingProfileSubject = new BehaviorSubject<GitHubProfile | null>(null);
-  /** Set once GitHub auth succeeds for a first-time user, until they complete sign-up. */
-  readonly pendingProfile$: Observable<GitHubProfile | null> =
-    this.pendingProfileSubject.asObservable();
+  private readonly pendingIdentitySubject = new BehaviorSubject<AuthenticatedIdentity | null>(null);
+  /** Set once authentication succeeds for a first-time user, until they complete sign-up. */
+  readonly pendingIdentity$: Observable<AuthenticatedIdentity | null> =
+    this.pendingIdentitySubject.asObservable();
 
   constructor() {
     this.restoreSession();
@@ -36,55 +40,51 @@ export class AuthService {
     return this.currentUserSubject.value !== null;
   }
 
-  /** Starts the GitHub OAuth Authorization Code flow by navigating the browser to GitHub. */
-  redirectToGitHub(): void {
-    const state = crypto.randomUUID();
-    sessionStorage.setItem(OAUTH_STATE_STORAGE_KEY, state);
+  /** Sends the browser to the authorization server to sign in. */
+  login(options: AuthorizeOptions = {}): Promise<void> {
+    return this.oauth.beginAuthorization(options);
+  }
 
-    const params = new URLSearchParams({
-      client_id: environment.githubClientId,
-      redirect_uri: environment.githubRedirectUri,
-      scope: 'read:user user:email',
-      state,
-    });
-
-    window.location.href = `https://github.com/login/oauth/authorize?${params.toString()}`;
+  /** Sends the browser to the authorization server's registration screen. */
+  signUp(options: AuthorizeOptions = {}): Promise<void> {
+    return this.oauth.beginAuthorization({ ...options, screenHint: 'signup' });
   }
 
   /**
-   * Completes the flow once GitHub redirects back with a `code`. The code-for-token exchange
-   * can't happen in the browser — GitHub's token endpoint blocks CORS and the exchange needs
-   * the client_secret — so this calls our own proxy in server/ instead.
+   * Completes the flow once the authorization server redirects back with a `code`.
+   *
+   * Emits the route to continue to: the dashboard for a returning developer, or `/signup` for a
+   * first-time one, who still owes us the minimal account details in CLAUDE.md §2.
    */
-  handleGitHubCallback(code: string, state: string): Observable<GitHubProfile> {
-    const expectedState = sessionStorage.getItem(OAUTH_STATE_STORAGE_KEY);
-    sessionStorage.removeItem(OAUTH_STATE_STORAGE_KEY);
+  handleCallback(code: string, state: string): Observable<string> {
+    return this.oauth.exchangeCode(code, state).pipe(
+      map(({ returnTo }) => {
+        const claims = this.oauth.idTokenClaims;
 
-    if (!expectedState || state !== expectedState) {
-      return throwError(() => new Error('GitHub sign-in failed: request could not be verified. Please try again.'));
-    }
+        if (!claims) {
+          throw new Error('The authorization server did not return an identity token.');
+        }
 
-    return this.http
-      .post<GitHubCallbackResponse>(`${environment.authApiBaseUrl}/api/auth/github/callback`, { code })
-      .pipe(
-        tap(({ accessToken, profile }) => {
-          localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, accessToken);
-          this.handleGitHubProfile(profile);
-        }),
-        map(({ profile }) => profile),
-      );
+        const identity = toIdentity(claims);
+        const account = this.findAccountBySub(identity.sub);
+
+        if (account) {
+          this.setSession(account);
+          return returnTo;
+        }
+
+        this.pendingIdentitySubject.next(identity);
+        return '/signup';
+      }),
+    );
   }
 
-  /** The GitHub access token from the most recent sign-in, if any. */
-  getGitHubAccessToken(): string | null {
-    return localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY);
-  }
-
-  /** Finishes account creation for a first-time user and starts their session. */
+  /** Finishes account creation for a first-time developer and starts their session. */
   completeSignUp(details: SignUpDetails): void {
-    const profile = this.pendingProfileSubject.value;
-    if (!profile) {
-      throw new Error('No pending GitHub profile to complete sign-up for.');
+    const identity = this.pendingIdentitySubject.value;
+
+    if (!identity) {
+      throw new Error('No pending identity to complete sign-up for.');
     }
 
     const user: User = {
@@ -92,29 +92,46 @@ export class AuthService {
       email: details.email,
       name: details.name,
       company: details.company,
-      githubLogin: profile.login,
-      githubAvatarUrl: profile.avatarUrl,
+      sub: identity.sub,
+      pictureUrl: identity.pictureUrl ?? undefined,
       createdAt: new Date().toISOString(),
     };
 
     this.saveAccount(user);
-    this.pendingProfileSubject.next(null);
+    this.pendingIdentitySubject.next(null);
     this.setSession(user);
   }
 
-  logout(): void {
+  /**
+   * Ends the local session and returns the URL that ends the authorization server's session too.
+   *
+   * Signing out of the dashboard alone would leave the server's session cookie intact, so the
+   * next sign-in would silently succeed without a prompt. Callers should navigate to the returned
+   * URL; null means there was no id_token to present and only the local session was cleared.
+   */
+  logout(): string | null {
+    const logoutUrl = this.oauth.buildLogoutUrl();
+
     this.currentUserSubject.next(null);
+    this.pendingIdentitySubject.next(null);
     localStorage.removeItem(SESSION_STORAGE_KEY);
-    localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY);
+    this.oauth.clearTokens();
+
+    return logoutUrl;
   }
 
-  private handleGitHubProfile(profile: GitHubProfile): void {
-    const existing = this.findAccountByGitHubLogin(profile.login);
-    if (existing) {
-      this.setSession(existing);
-    } else {
-      this.pendingProfileSubject.next(profile);
+  /** The current access token, for calling APIs that accept it. */
+  getAccessToken(): string | null {
+    return this.oauth.accessToken;
+  }
+
+  /** Redeems the refresh token for a fresh token set, when `offline_access` was granted. */
+  refreshSession(): Observable<void> {
+    if (!this.isAuthenticated) {
+      return throwError(() => new Error('Not signed in.'));
     }
+
+    return this.oauth.refresh().pipe(map(() => undefined));
   }
 
   private setSession(user: User): void {
@@ -124,13 +141,17 @@ export class AuthService {
 
   private restoreSession(): void {
     const raw = localStorage.getItem(SESSION_STORAGE_KEY);
-    if (raw) {
+    if (!raw) return;
+
+    try {
       this.currentUserSubject.next(JSON.parse(raw) as User);
+    } catch {
+      localStorage.removeItem(SESSION_STORAGE_KEY);
     }
   }
 
-  private findAccountByGitHubLogin(login: string): User | null {
-    return this.loadAccounts().find((account) => account.githubLogin === login) ?? null;
+  private findAccountBySub(sub: string): User | null {
+    return this.loadAccounts().find((account) => account.sub === sub) ?? null;
   }
 
   private saveAccount(user: User): void {
@@ -141,6 +162,22 @@ export class AuthService {
 
   private loadAccounts(): User[] {
     const raw = localStorage.getItem(ACCOUNTS_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as User[]) : [];
+    if (!raw) return [];
+
+    try {
+      return JSON.parse(raw) as User[];
+    } catch {
+      return [];
+    }
   }
+}
+
+/** Narrows the id_token's claim set down to the identity fields the dashboard displays. */
+function toIdentity(claims: IdTokenClaims): AuthenticatedIdentity {
+  return {
+    sub: claims.sub,
+    email: claims.email ?? null,
+    name: claims.name ?? claims.nickname ?? claims.preferred_username ?? null,
+    pictureUrl: claims.picture ?? null,
+  };
 }

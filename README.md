@@ -12,6 +12,24 @@ ng serve
 
 Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
 
+## Authentication
+
+Sign-in is delegated to the **CheckPointOne authorization server** (Authorization Code flow with
+PKCE). The dashboard is a public client — it holds no client secret and needs no backend of its
+own — so the only prerequisite is that the authorization server is running:
+
+```bash
+cd ../checkpointone-oauth-server && docker compose up -d   # serves on http://localhost:5000
+```
+
+Its startup seeds a client whose registered redirect and logout URIs (`http://localhost:4200/callback`
+and `http://localhost:4200/logout`) match this app's defaults, so no further setup is needed. Those
+defaults, along with the client ID, scopes and audience, live in `src/environments/environment.ts`
+and are injected through the `OAUTH_CONFIG` token — point them at a different authorization server
+by editing that file alone.
+
+Note that the sibling demo client also serves on port 4200; run one or the other, not both.
+
 ## Code scaffolding
 
 Angular CLI includes powerful code scaffolding tools. To generate a new component, run:

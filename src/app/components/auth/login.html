@@ -12,16 +12,27 @@
       </p>
     </div>
 
-    <p-button
-      label="Continue with GitHub"
-      icon="pi pi-github"
-      styleClass="w-full"
-      [loading]="isRedirecting()"
-      (onClick)="continueWithGitHub()"
-    />
+    <div class="flex flex-col gap-3">
+      <p-button
+        label="Sign in with CheckPointOne"
+        icon="pi pi-sign-in"
+        styleClass="w-full"
+        [loading]="isRedirecting()"
+        (onClick)="signIn()"
+      />
+
+      <p-button
+        label="Create an account"
+        severity="secondary"
+        [outlined]="true"
+        styleClass="w-full"
+        [disabled]="isRedirecting()"
+        (onClick)="createAccount()"
+      />
+    </div>
 
     <p class="mt-6 text-center text-xs text-surface-500">
-      GitHub is the only sign-in method available at this time.
+      You'll be redirected to the CheckPointOne authorization server to sign in.
     </p>
   </div>
 </div>

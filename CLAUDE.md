@@ -26,19 +26,21 @@ authorization server's admin/management API (to be wired up later — see §6).
 
 - Sign-up is intentionally minimal. Required fields: **email**, **name**.
   Optional field: **company**.
-- Authentication is handled via **real GitHub OAuth** (Authorization Code flow, log in with
-  GitHub). This is the *only* auth method to support at this stage — do not build a
-  password-based flow.
-- The code-for-token exchange cannot happen in the browser (GitHub's token endpoint blocks
-  CORS, and the exchange needs the OAuth App's client_secret, which must never ship in
-  frontend code). A minimal proxy in `server/` holds the secret and performs the exchange —
-  see §6.
-- After GitHub auth completes, if it's a first-time user, prompt for the minimal sign-up
-  fields above (email/name are pre-filled from the GitHub profile returned by the proxy,
-  company is always optional and always asked).
-- Treat the authenticated user as a **client** of our own future OAuth server — but do not
-  conflate this login mechanism with the app-registration feature. Signing in with GitHub
-  is unrelated to the client types (native/SPA/web/M2M) developers will register below.
+- Authentication is delegated to the **CheckPointOne authorization server** (the sibling
+  `checkpointone-oauth-server` project), using the Authorization Code flow with PKCE. This is
+  the *only* auth method to support at this stage — do not build a password-based flow here,
+  and do not add a federated provider directly to the dashboard. The authorization server is
+  the one that owns identity, including its own federated Google/GitHub connections.
+- The dashboard is a **public client**: it holds no client secret, and PKCE is what protects
+  the authorization code. There is therefore no auth backend of any kind in this repo — the
+  browser talks to the authorization server directly. (An earlier iteration used GitHub OAuth
+  with an Express proxy in `server/` to hold a client secret; both are gone.)
+- After authentication completes, if it's a first-time user, prompt for the minimal sign-up
+  fields above (email/name are pre-filled from the id_token's claims where the granted scopes
+  included them, company is always optional and always asked).
+- Treat the authenticated user as a **client** of the CheckPointOne OAuth server — but do not
+  conflate this login mechanism with the app-registration feature. How a developer signs in
+  is unrelated to the client types (native/SPA/web/M2M) they register below.
 
 ---
 
@@ -96,19 +98,23 @@ Organize by concern, not by feature-per-folder soup. Target structure:
 ```
 src/app/
 ├── components/           # Presentational / feature UI components
-│   ├── auth/             # Login, GitHub callback (github-callback.ts), sign-up completion
+│   ├── auth/             # Login, OAuth callback (callback.ts), logout landing, sign-up completion
 │   ├── dashboard/        # Landing dashboard, app list
 │   └── applications/     # Create-app wizard (type select → details → result)
 ├── services/             # Injectable services, one responsibility each
-│   ├── auth.service.ts           # Session state, GitHub OAuth redirect/callback, current user stream
+│   ├── oauth.config.ts           # OAUTH_CONFIG injection token + provideOAuthConfig()
+│   ├── oauth-client.service.ts   # Provider-agnostic OAuth2/OIDC client: PKCE, code exchange, refresh, logout
+│   ├── auth.service.ts           # Session state, dashboard accounts, current user stream
 │   ├── auth.guard.ts             # Route guard redirecting unauthenticated users to /login
 │   ├── application.service.ts    # CRUD for registered OAuth applications
 │   └── notification.service.ts   # Toast/alert wrapper around PrimeNG MessageService
 ├── helpers/               # Pure functions, no Angular DI
 │   ├── client-type.helper.ts     # Maps app type -> confidential/public + credential rules
+│   ├── pkce.helper.ts             # PKCE verifier/challenge, state, JWT claim decoding
 │   ├── validators.ts              # Custom form validators (URL format, redirect URI, etc.)
 │   └── mock-id.helper.ts          # Generates fake client_id/client_secret client-side
 ├── models/                # TypeScript interfaces/types
+│   ├── oauth.model.ts             # OAuthConfig, TokenResponse, IdTokenClaims
 │   ├── user.model.ts
 │   └── application.model.ts
 └── app.routes.ts
@@ -136,15 +142,20 @@ src/app/
   the implementation underneath is local mock data or a real HTTP client hitting our API.
   When the real API/database is ready, only the internals of the service should need to
   change — components and other consumers should not.
-- **Exception: the GitHub OAuth token exchange.** `server/` is a minimal Express proxy whose
-  only job is holding the GitHub OAuth App's `client_secret` and exchanging an authorization
-  code for an access token + profile, since that step cannot happen in browser JS. It is not
-  a general application backend — it has no database and no knowledge of registered apps.
-  Run it alongside `ng serve`; see the README for setup (you'll need your own GitHub OAuth
-  App Client ID/Secret in `server/.env`, copied from `server/.env.example`).
-- The GitHub access token returned by the proxy is stored in `localStorage` (same
-  throwaway-storage caveat as above) and isn't currently sent anywhere else — it exists so a
-  later feature could call the GitHub API on the user's behalf if needed.
+- **Exception: authentication**, which is real and goes to the CheckPointOne authorization
+  server. That server must be running locally (`docker compose up -d` in
+  `checkpointone-oauth-server`, which serves on `http://localhost:5000`) for sign-in to work.
+  There is no proxy or backend in this repo — a public client with PKCE needs neither.
+- OAuth tokens (access/id/refresh) are kept in `localStorage` under
+  `checkpointone-dashboard.tokens`, with the same throwaway-storage caveat as above. The
+  in-flight PKCE code verifier lives in `sessionStorage`, keyed by the request's `state`, and
+  is deleted as soon as it's redeemed so a code can't be exchanged twice.
+- All authorization-server coordinates live in `src/environments/environment.ts` and reach the
+  app through the `OAUTH_CONFIG` injection token. `oauth-client.service.ts` reads nothing else,
+  so pointing the dashboard at a different authorization server is a config change, not a code
+  change. Two of those settings encode real deviations from spec on the server's part and are
+  commented as such: it expects a **hex** (not base64url) SHA-256 `code_challenge`, and a
+  **JSON** (not form-encoded) token request body.
 
 ---
 

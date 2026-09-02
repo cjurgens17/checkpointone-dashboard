@@ -30,8 +30,18 @@ export class Dashboard {
     this.router.navigateByUrl('/applications/new');
   }
 
+  /**
+   * Ends the authorization server's session as well as the local one — otherwise the next
+   * sign-in would be silently approved from the server's still-live session cookie.
+   */
   logout(): void {
-    this.auth.logout();
+    const logoutUrl = this.auth.logout();
+
+    if (logoutUrl) {
+      window.location.href = logoutUrl;
+      return;
+    }
+
     this.router.navigateByUrl('/login');
   }
 
